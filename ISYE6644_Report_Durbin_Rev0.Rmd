@@ -1,0 +1,473 @@
+---
+title: "MONTE CARLO SIMULATION FOR A CAFE TO DECIDE HOW MANY CROISSANTS TO SELL"
+subtitle: |
+  ISYE 6644 - SIMULATION PROJECT \par \centering
+  GEORGIA INSTITUTE OF TECHNOLOGY
+author: "Harrison Durbin (Group 453)"
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    highlight: tango
+    df_print: kable
+bibliography: refs.bib
+csl: ieee.csl
+link-citations: true
+---
+
+```{css custom-css, echo=FALSE}
+/* change title block text size */
+.subtitle {
+  font-size: 18px !important;
+  color: #333;
+  text-align: center;
+}
+
+.author {
+  font-size: 18px !important;
+  text-align: center;
+}
+
+.date {
+  font-size: 18px !important;
+  text-align: center;
+}
+
+.title{
+  text-align: center;
+}
+
+```
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE,warning=FALSE,message=FALSE,fig.align="center",fig.asp = 0.4)
+
+# load libraries
+library(reticulate)
+library(rmarkdown)
+library(DiagrammeR)
+library(DiagrammeRsvg)
+library(magrittr)
+library(rsvg)
+library(dplyr)
+library(ggpubr)
+library(knitr)
+library(kableExtra)
+library(dm)
+library(webshot2)
+
+use_python("C:/Users/harry/anaconda3/python.exe",required=TRUE)
+rm(list = ls()) # clear environment
+set.seed(123) # for reproducibility
+plot_theme <- theme_minimal(base_size=12) #theme_bw(base_size=10) #
+# options(digits = 2)
+```
+
+### ABSTRACT 
+This paper investigates the use of Monte Carlo simulation to evaluate results for the classic news-vendor problem and compares the simulated optimal Q to that which can be determined by the critical ratio determined in past literature. The paper also explores and extension of the problem has a variation in selling price in the case of a cafe that makes weekly purchases of croissants from a local baker, in which the croissants are sold for a reduced price after several days if being unsold. Results indicate that Monte Carlo simulation can be effectively used to solve both these problem cases to help the cafe owner make decisions. Results determined the reduced pricing strategy leads to less profit for the cafe. In additional to this report, a separate interactive dashboard was created with Python and Streamlit to explore results if parameters change. 
+
+## 1 CONTENTS\
+This paper is organized as follows:\
+1) Contents\
+2) Background & description of the problem\
+    - Classic news-vendor / Single Period Problem (SPP)\
+    - Literature review\
+    - A cafe-croissant problem extension\
+3) Main findings\
+    - Methodology\
+    - Assumptions\
+    - Results & Discussion\
+4) Conclusion and future work\
+
+## 2 BACKGROUND & DESCRIPTION OF THE PROBLEM\
+
+### 2.1 NEWS-VENDOR PROBLEM
+The classical news-vendor problem (also known as the single period problem or SPP) has been written about extensively in textbooks and academic journals. The name 'news-vendor problem' was coined because it addresses the inventory issue faced by sellers like newspaper-vendors or similar perishable goods in which a decision must be made to buy or produce a certain number of items to sell. The seller wants to maximize profit by balancing the goal to have enough papers to meet demand while not ending with a surplus of inventory that quickly depreciates value. What makes this inventory decision so challenging is the stochastic nature / uncertainty in the demand for the upcoming period (e.g. day). Thus the news-vendor must decide each day about the quantity of papers to have printed to sell.
+
+Per the typical news-vendor problem, the goal can be said to maximize profit [@khouja_single_1999], which can be expressed with the following general equation [@banks2005discrete]:
+$$\begin{aligned}
+Profit &= [Revenue\ from\ Sales] - [Cost\ of\ newspapers] \\&\quad - [Lost\ Profit\ from\ Excess\ Demand] + [Salvage\ from\ Sale\ of\ Leftovers] 
+\end{aligned}$$
+
+Assigning the following notation for variables to express this equation more explicitly:\
+- $d_i$: Random demand for period i\
+- $Q$: Quantity the vendor purchases or produces )\
+- $p$: Selling price per unit\
+- $c$: Purchasing/production cost per unit\
+- $s$: Salvage value per unit\
+
+As it is almost impossible to predict the exact demand in advance, the expected profit calculation can be split into two scenarios (demand is underestimated or overestimated):
+$$
+\pi(Q,d_i)=
+\begin{cases}
+(p-c)Q, & d_i \ge Q \space \space \text{(Case 1: demand more than anticipated)}\\
+pd_i + s(Q-d_i) - cQ, & d_i < Q  \space \space \text{(Case 2: demand less than anticipated)}
+\end{cases}
+$$
+
+Alternatively, the two scenarios can be written in a more compact single expression using min and max values, where the number of units sold is min(Q,D) and the number of units salvaged is max(Q-D,0); therefore, profit for a single demand outcome, $\pi$, can be written as [@gallego1995newsvendor]: 
+$$\pi(Q,d) = p*min(Q,d) + s*max(Q-d,0) - c*Q$$
+
+### 2.2 MONTE CARLO SIMULATION
+Monte Carlo simulation uses random numbers to solve stochastic problems e[@law2015simulation]. The use of Monte Carlo simulation can be used for various number of simulations, n. As a simulation will run for a limited amount of time to calculate profit, it is terminating with no steady-state and so the result of each demand simulation, the results can be averaged. It can be a powerful tool for analysis on complex projects especially as computer processing and programming become more and more common practice to easily develop simulations that can provide additional statistical insight about risk and loss probability and offers the ability solve more complex or non-continuous distributions or problem extensions that cannot be solved in closed-form.
+
+Monte Carlo simulation relies on the use of random variables originating as uniform values from 0 to 1 (i.e. U(0,1)) that may be transformed for other non-uniform distributions. Then, the expectation of the random variable X is is the stochastic mean value [@kalos2008monte]:
+$$E(X)=\sum_i P[X=x_i]*x_i$$
+
+As we are taking discrete values, then P[X=x_i] is equal to 1/n, so when considering a series of discrete demand values ($d_1,d_2,...d_n$) for Monte Carlo simulation, the expected profit can then be expressed as the sum of the profit divided by the number of simulations,n:
+$$
+E[\pi] = \frac{1}{n} *\sum_{i=1}^{n}
+\left[\underbrace{(p*\min(Q,d_i))}_{\text{revenue from sales}} + 
+\underbrace{(s*\max(Q-d_i,0))}_{salvage \space value} - 
+\underbrace{(c*Q)}_{purchase \space cost}\right]
+$$
+
+### 2.3 LITERATURE REVIEW
+Much of the literature about the news-vendor/single period problem (SPP) reference a seemingly historic 1951 article called Optimal Inventory Policy [@arrow_optimal_1951], in which this inventory problem is described. Assuming demand is continuous, the derivative can be set to zero to determine $F(Q)=Pr(d\le Q)=(p-c)/(p-s)$, such that the optimal order quantity, $Q^*$, is $Q^*=F^{-1}((p-c)/(p-s))$ [@gallego_newsvendor_1995]. This simple fractile solution first appeared in the Optimal Inventory Policy [@gallego_newsvendor_1995]. However, in the article [@arrow_optimal_1951], the derivation of the critical fractile equation is not immediately obvious because of slightly differences in how the problem and variables are defined. 
+
+Equation 3.8 in the Optimal Inventory Policy shows $[c+b_0]-2b_1*S^*]-A*f(S^*)-(B+a)[1-F(S^*)=0$, where A is a flat fee for running out of stock and $b_1$ is a bulk discount, so when both these terms are ignored (i.e. $A=b_1=0$), with algebra the equation can be reduced to $F(S^*)=1-(c+b_0)/(a+B)$ [@arrow_optimal_1951]. This  resembles the the more modern critical fractile formula, where the optimal order quantity (denoted  as $Q^*$) has the cumulative distribution function (CDF) F($Q^*$) such that[@khouja_single_1999]: 
+$$F(Q^*) = P(d \le Q^*) = \frac{p - c}{p - s}$$ 
+
+With the foundation of the Optimal Inventory Policy, articles built on this inventory optimality problem have continued to proliferate to the point that even a journal article was written to create a brief summary of just some of the news-vendor problem literature [@khouja_single_1999]. That article summarizes various extensions to the original, more basic SPP/news-vendor problem, which have been written about for the past several decades. Namely, such problem extensions include adjustments to: objective functions, supplier pricing/discounting, random yields, demand information states, multi-products, more than one period, etc. With so many articles focused on this problem, it is easy to become lost in information, but in review of these various papers, it is apparent that the mathematics behind deriving optimality becomes increasingly complex to determine in closed-form without computation. 
+
+With more recent advancements in machine learning, one such academic paper [@huber_data_2019] focused on the application of machine learning when a significant amount of historic empirical demand data is available yet does not have a known distribution type. In this study, the point-of-sale data from a large German bakery was used to more accurately simulate the real-life demand. This could be useful to apply in the future if extensive demand data is available, but for the purpose of this report, demand distribution type will be assumed.
+
+The numerous extensions to the SPP that have been studied is necessary as the extensions can more accurately reflect real-life supply-chain issues and constraints. One of the advantages of Monte Carlo Simulation to solve the news-vendor problem and extensions is that it provides as more detailed summary of the risk probabilities and can quickly adapt to more complex problems (e.g. changes in price policies).
+
+### 2.4 A CAFE-CROISSANT INVENTORY PROBLEM (PRICE VARIATION EXTENSION)
+The single period problem and Monte Carlo simulation have both been written about so extensively because they both have so many real-world applications. One example is a local small-business bakery that produces and sells croissants to cafes in the area. The following report will discuss such a problem where the cafe must place a weekly order for some quantity of croissants from the baker each week. The cafe has an unusually pricing policy where if the croissants are not sold after 5 days they are no longer as fresh so are sold for a reduced price of 50% off after 5 days. Then if they are not sold by the end of the week, they are either thrown away or sold for a an even lesser amount. This extension to the classic news-vendor problem with price variation means the critical fractile can no longer be used to calculate the optimum quantity to order. Luckily, Monte Carlo simulation is able to provide an optimization in this case. 
+
+In this scenario, the overall demand for the entire period must be split into two separate demand periods. To accomplish the split in the overall demand for the week, the overall assumed weekly demand distribution is pro-rated assuming each day has approxiamtely equal demand. Therefore:
+- Demand period A for for days 1-5, $d_{i,1}=d_i*5/7$
+- demand period B for days 6-7, $d_{i,1}=d_i*2/7$
+
+$$
+\begin{aligned}
+E[\pi] &= \frac{1}{n} \sum_{i=1}^{n} \Big[ 
+\underbrace{p \min(Q, d_{i,1})}_{\text{revenue from days 1--5}} + \space \space
+\underbrace{(\text{\% reduction}) \cdot p \cdot \min(\max(Q - d_{i,1}, 0), d_{i,2})}_{\text{revenue from days 6--7 (during clearance)}} \\
+&\quad - 
+\underbrace{c \cdot Q}_{\text{purchase cost}} 
++ \space \space
+\underbrace{s \cdot \max(Q - d_{i,1} - d_{i,2}, 0)}_{\text{salvage value}}
+\Big]
+\end{aligned}
+$$
+## 3 MAIN FINDINGS
+This section will discuss the approach used to solve the problem, assumptions, amd random generation of demand for the Monte Carlo Simulation to solve both cases of the classic news-vendor problem and the extension noted above where a cafe is using a different selling strategy. It will also summarize and discuss results of the model output. Results can also be viewed in a separate interactive dashboard for users to explore other scenarios, which was created using Streamlit in Python.
+
+<!-- (develop and document code) (show how to run program) (illustrations of what to learn from code be statistically rigorous e..g estimates, confidence intervals, hypothesis test, etc) if carrying out Monte Carlo experiments) -->
+
+### 3.1 METHODOLOGY\
+The following methodology was used:
+1) Review literature on the news-vendor problem and Monte Carlo simulation
+1) Assume initial values for units ordered, selling price, product costs, salvage values, etc.
+1) Assume a demand distribution and generate random variables for demand
+1) Perform a Monte Carlo simulation using the generated random variables for demand for the case of the classic SPP problem (no variation in sale price)
+1) Compare results of simulation to optimal Q determined using critical ratio equations
+1) Perform a Monte Carlo simulation assuming the more complex case where there is variation in sale price over time
+1) Summarize statistics such as expected profit, optimal Q, potential for losses, and potential for selling out of stock
+1) Create a summary dashboard reflecting the above using streamlit to allow users to test other parameters and compare results
+
+### 3.2 ASSUMPTIONS
+The following initial assumptions were made for the model:
+```{r echo=FALSE}
+sim_params <- data.frame(
+  Variable = c("Q", "p", "c", "s","di", "r","di,1","di,2"),
+  Description = c("Order quantity for the simulation", "Selling price per unit", "Purchase cost per unit", "Salvage value per leftover unit","Demand","clearance percent off [extension]","period 1 demand, during days 1-5 [extension]","period 1 demand, during days 6-7 [extension]"),
+  Assumed_Value = c(50, "$6.00", "$3.00", "$0.50","D~Norm(mu=50,sd=4)","50%","di*5/7","di*2/7")
+)
+kable(sim_params, col.names = c("Variable", "Description", "Initial Assumed Value"), align = c("l", "l", "r"),caption = "Summary of Assumed Values")
+```
+As noted above, it is also assumed demand throughout the weekly period is equal every day, so that the overall demand is decomposed into the two periods. Demand it assumed to be identical and independently distributed. It is also assumed that the changes to the sale price do not impact the demand.
+
+### 3.3 DEMAND DISTRIBUTION
+The demand is assumed to be normally distributed. Estimated on the mean and standard  deviation were made as the cafe does not have historic data available. A logical assumption for the demand is assuming a normal distribution as "the normal assumption is justified by the Central Limit Theorem when the demand comes from many different independent or weakly dependent customers" [@gallego_newsvendor_1995]. In this case of the cafe, it is assumed the customers are independent.
+
+The following figure shows the distribution of the randomly generated demand. Goodness-of-fit testing was not required as no historic data was used to fit a distribution to, so python was used to generate normally distributed random variables using the np.rng.normal function. As noted above, for the problem extension the normal distribution must be decomposed for the two periods of days 1-5 and days 6-7. The following figure provides histogram of the simulated normally distributed random variables for demand and the decomposition into the two periods.
+```{python fig-normal, echo=FALSE, fig.cap="Overall Normal Demand Distribution and Decomposition", out.width='100%',results='hide', fig.pos='H'} 
+import numpy as np
+import seaborn as sns
+import matplotlib.pyplot as plt
+
+# normal distribution
+MU = 50 # mean number of units asked by customers
+SIGMA = 4 # np.sqrt(var) #std dev
+NUMBER_OF_SIMULATIONS = 5_000 
+SEED = 123 
+
+n = NUMBER_OF_SIMULATIONS
+rng = np.random.default_rng(seed=SEED) # for random reproducibility
+samples = rng.normal(loc=MU,scale=SIGMA,size=n) # demand sample range
+
+
+d_i1 = samples * (5 / 7)
+d_i2 = samples * (2 / 7)
+fs = 9 
+fig, axes = plt.subplots(1, 3, figsize=(8, 3))
+
+ds = [
+    (samples, "Overall Demand", "pink", "red","$d_i$"),
+    (d_i1, "Days 1-5 Demand", "skyblue", "blue", "$d_{i,1}$"),
+    (d_i2, "Days 6-7 Demand", "lightgreen", "green","$d_{i,2}$"),
+]
+
+for ax, (data, title, col, line_col,xlab) in zip(axes, ds):
+    sns.histplot(data, kde=True, stat="count", color=col, bins=30, ax=ax)
+    ax.lines[0].set_color(line_col)
+    mean_val = np.mean(data)
+    std_val = np.std(data)
+    stats_text = f"Mean: {mean_val:.0f}\nStd Dev: {std_val:.0f}"
+    
+    # adding labels about mu and sigma
+    ax.text(
+        -0.2, 0, stats_text,
+        transform=ax.transAxes,
+        fontsize=6,
+        verticalalignment="top",
+        horizontalalignment="right",
+        bbox=dict(facecolor="white", alpha=0.8, edgecolor="gray")
+    )
+    
+    ax.set_title(title, fontsize=fs)
+    ax.set_xlabel(xlab, fontsize=fs)
+    ax.set_ylabel("Counts", fontsize=fs)
+    ax.tick_params(axis='both',labelsize=fs)
+    ax.set_xlim(10, 65)  
+    # ax.set_ylim(0, 0.40)
+plt.tight_layout()
+plt.show()
+```
+
+### 3.3 RESULTS & DISCUSSION
+Running the simulation with an assumed value for Q number of croissant units purchased, we can quickly get metrics like the expected profit, expected profit standard deviation, and probability of stock-out for that particular Q, but it doesn't provide the optimal Q to maximize profit, so a sole iteration is not particularly useful for decision makers. To provide more useful insight about risks and optimization, a grid search is useful for an array of Q values.
+
+In python, Monte Carlo simulations were performed from a range of 0 to 100 croissants purchased by the cafe and the results stored for analysis.
+```{python, echo=FALSE}
+import numpy as np
+import scipy.stats
+Qmin,Qmax=0,100
+Q_values = range(Qmin,Qmax)
+QSHAPE= (Qmax-Qmin,n)
+pi_results = np.empty(QSHAPE)
+expected_pi_results = np.empty(Qmax-Qmin)
+pi_sigma_results = np.empty(Qmax-Qmin)
+prob_stockout_results = np.empty(Qmax-Qmin)
+prob_financial_loss = np.empty(Qmax-Qmin)
+QUANTITY_ORDERED = 40 #units
+SELLING_PRICE = 6.00 # $
+PURCHASE_COST = 3.00 # $
+SALVAGE_VALUE = 0.50 # $
+
+Q = QUANTITY_ORDERED
+p = SELLING_PRICE
+c = PURCHASE_COST
+s = SALVAGE_VALUE
+MU = 50 # mean number of units asked by customers
+SIGMA = 4 # np.sqrt(var) #std dev
+NUMBER_OF_SIMULATIONS = 5_000 
+SEED = 123 
+
+n = NUMBER_OF_SIMULATIONS
+rng = np.random.default_rng(seed=SEED) # for random reproducibility
+samples = rng.normal(loc=MU,scale=SIGMA,size=n) # demand sample range
+```
+
+```{python, results='hide'}
+for i,Qi in enumerate(Q_values):
+    pi_results[i] = p*np.minimum(Qi,samples) + s*np.maximum(Qi-samples,0) - c*Qi
+    expected_pi_results[i] = pi_results[i].mean()
+    pi_sigma_results[i] = pi_results[i].std()
+    prob_stockout_results[i] = np.mean(samples > Qi)
+    prob_financial_loss[i] = np.mean(pi_results[i]<0)
+
+Q_star = np.argmax(expected_pi_results)
+```
+
+The results of the Monte Carlo simulation on a grid of Q values, provides much more insight to the cafe about the trade-off of buying more or fewer croissants. The optimal Q to maximize profit determined with the simulation exactly matches that equation to find the exact optimal Q when using the critical ratio as outlined in literature for the classic news-vendor problem ($Q^* = F^{-1}(\frac{p - c}{p - s})$). The scipy package of python is used to take the inverse transform of the cumulative distribution function by using the ppf function, which take a probability and finds the value on the cumulative distribution plot that yields that probability (of the critical ratio).
+```{python, results='hide'}
+critical_ratio = (p-c)/(p-s)
+exact_Q_star = scipy.stats.norm.ppf(critical_ratio, loc=MU, scale=SIGMA)
+exact_Q_star = round(exact_Q_star)
+```
+
+The Monte Carlo Simulation can also provided additional insight about other metrics like probability of running out of stock, probability of financial loss, and the volatility of the profits for any particular Q as shown in the figure below.
+```{python, echo=FALSE, fig.cap="Model Results vs Q (Classic Problem)", out.width='100%', results='hide', fig.pos='H'} 
+import matplotlib.pyplot as plt
+import seaborn as sns
+import matplotlib.ticker as mtick
+
+fig, ax1 = plt.subplots(figsize=(8, 3))
+fs = 9 
+
+# left axis
+sns.lineplot(ax=ax1, x=list(Q_values), y=expected_pi_results, color='blue', linewidth=2.5)
+sns.lineplot(ax=ax1, x=list(Q_values), y=pi_sigma_results, color='darkorange', linewidth=2.5, linestyle='-.')
+
+ax1.set_xlabel("Order Quantity (Q)", fontsize=fs, fontweight='bold')
+ax1.set_ylabel("Financial Metrics ($)", fontsize=fs, fontweight='bold')
+ax1.tick_params(axis='both', labelsize=fs) # Sync tick sizes
+
+# right axis
+ax2 = ax1.twinx()
+sns.lineplot(ax=ax2, x=list(Q_values), y=prob_stockout_results, color='purple', linewidth=2, linestyle=':')
+sns.lineplot(ax=ax2, x=list(Q_values), y=prob_financial_loss, color='crimson', linewidth=2, linestyle='--')
+
+ax2.set_ylabel("Probability (%)", fontsize=fs, fontweight='bold')
+ax2.yaxis.set_major_formatter(mtick.PercentFormatter(1.0))
+ax2.tick_params(axis='both', labelsize=fs) # Sync tick sizes
+ax2.grid(False) 
+
+# mark optimal Q
+ax1.axvline(Q_star, color='red', linestyle=':', linewidth=1.5)
+
+# legend
+legend_handles = [
+    plt.Line2D([0], [0], color='blue', linewidth=2.5),
+    plt.Line2D([0], [0], color='darkorange', linewidth=2.5, linestyle='-.'),
+    plt.Line2D([0], [0], color='purple', linewidth=2, linestyle=':'),
+    plt.Line2D([0], [0], color='crimson', linewidth=2, linestyle='--'),
+    plt.Line2D([0], [0], color='red', linestyle=':', linewidth=1.5)
+]
+
+legend_labels = [
+    'Expected Profit ($)',
+    'Profit Std Dev ($)',
+    'Stockout Probability',
+    'Loss Probability',
+    f'Optimal Q* = {Q_star}'
+]
+
+ax1.legend(
+    legend_handles, 
+    legend_labels, 
+    loc='upper center', 
+    bbox_to_anchor=(0.5, -0.25), 
+    ncol=3, 
+    frameon=True,
+    fontsize=fs
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+In addition to the results of the classic news-vendor problem described above, a simulation was also performed on the cafe-croissant extension to the problem that uses a different pricing scheme as the croissants become older and less tasty. For this case, the optimal Q can no longer be calculated with the critical ratio.
+```{python, echo=FALSE}
+samples1=samples*5/7
+samples2=samples*2/7
+PERCENT_PRICE_REDUCTION = 0.50
+
+r=PERCENT_PRICE_REDUCTION
+Qmin = 0
+Qmax = 100
+Q_values = range(Qmin,Qmax)
+QSHAPE= (Qmax-Qmin,n)
+pi_results1 = np.empty(QSHAPE)
+expected_pi_results1 = np.empty(Qmax-Qmin)
+pi_sigma_results1 = np.empty(Qmax-Qmin)
+prob_stockout_results1 = np.empty(Qmax-Qmin)
+prob_financial_loss1 = np.empty(Qmax-Qmin)
+```
+
+In Python the Monte Carlo simulation equation was slightly modified per the equation previous described where demand is decomposed into two periods:
+```{python, results='hide'}
+samples1=samples*5/7
+samples2=samples*2/7
+PERCENT_PRICE_REDUCTION = 0.50
+for i,Qi in enumerate(Q_values):
+    pi_results1[i] = p*np.minimum(Qi,samples1) + r*p*np.minimum(np.maximum(Qi-samples1,0),samples2) - c*Qi + s*np.maximum(Qi-samples1-samples2,0)
+    expected_pi_results1[i] = pi_results1[i].mean()
+    pi_sigma_results1[i] = pi_results1[i].std()
+    prob_stockout_results1[i] = np.mean(samples1 + samples2 > Qi)
+    prob_financial_loss1[i] = np.mean(pi_results1[i]<0)
+Q_star1 = np.argmax(expected_pi_results1)
+```
+
+Interestingly, after making this adjustment to the expected profit equation, the optimal Q to maximize profit becomes slightly less, reducing to 42 from 50 for the classic problem.
+
+```{python, echo=FALSE, fig.cap="Model Results vs Q (Cafe-Croissant Problem Extension)", out.width='100%', results='hide', fig.pos='H'} 
+fig, ax1 = plt.subplots(figsize=(8, 3))
+fs = 9 
+
+# left axis
+sns.lineplot(ax=ax1, x=list(Q_values), y=expected_pi_results1, color='blue', linewidth=2.5)
+sns.lineplot(ax=ax1, x=list(Q_values), y=pi_sigma_results1, color='darkorange', linewidth=2.5, linestyle='-.')
+
+ax1.set_xlabel("Order Quantity (Q)", fontsize=fs, fontweight='bold')
+ax1.set_ylabel("Financial Metrics ($)", fontsize=fs, fontweight='bold')
+ax1.tick_params(axis='both', labelsize=fs) # Sync tick sizes
+
+# right axis
+ax2 = ax1.twinx()
+sns.lineplot(ax=ax2, x=list(Q_values), y=prob_stockout_results1, color='purple', linewidth=2, linestyle=':')
+sns.lineplot(ax=ax2, x=list(Q_values), y=prob_financial_loss1, color='crimson', linewidth=2, linestyle='--')
+
+ax2.set_ylabel("Probability (%)", fontsize=fs, fontweight='bold')
+ax2.yaxis.set_major_formatter(mtick.PercentFormatter(1.0))
+ax2.tick_params(axis='both', labelsize=fs) # Sync tick sizes
+ax2.grid(False) 
+
+# mark optimal Q
+ax1.axvline(Q_star1, color='red', linestyle=':', linewidth=1.5)
+
+# legend
+legend_handles = [
+    plt.Line2D([0], [0], color='blue', linewidth=2.5),
+    plt.Line2D([0], [0], color='darkorange', linewidth=2.5, linestyle='-.'),
+    plt.Line2D([0], [0], color='purple', linewidth=2, linestyle=':'),
+    plt.Line2D([0], [0], color='crimson', linewidth=2, linestyle='--'),
+    plt.Line2D([0], [0], color='red', linestyle=':', linewidth=1.5)
+]
+
+legend_labels = [
+    'Expected Profit ($)',
+    'Profit Std Dev ($)',
+    'Stockout Probability',
+    'Loss Probability',
+    f'Optimal Q* = {Q_star1}'
+]
+
+ax1.legend(
+    legend_handles, 
+    legend_labels, 
+    loc='upper center', 
+    bbox_to_anchor=(0.5, -0.25), 
+    ncol=3, 
+    frameon=True,
+    fontsize=fs
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+A summary of the simulation results is presented below and includes both cases using  the classic new-vendor problem and also the extension that allows a cafe to sell at a clearance price after several days.
+
+
+```{r, echo=FALSE}
+opt_idx <- py$Q_star + 1 
+opt_idx1 <- py$Q_star1 + 1
+
+results_df <- data.frame(
+  Metric=c('Optimal Q', 'Expected Profit','Profit Sigma', 'Probability of Stock-out','Probability of Financial Loss'),
+  Classic=c(py$Q_star, py$expected_pi_results[opt_idx], py$pi_sigma_results[opt_idx], py$prob_stockout_results[opt_idx], py$prob_financial_loss[opt_idx]),
+  Extension=c(py$Q_star1, py$expected_pi_results1[opt_idx1], py$pi_sigma_results1[opt_idx1], py$prob_stockout_results1[opt_idx1], py$prob_financial_loss1[opt_idx1])
+)    
+
+knitr::kable(results_df, digits = 2, caption = "Summary of Metrics at Optimal Q")
+```
+
+One interesting finding is that for this purchase quantity, the cafe could expect \$141 profit if selling at a constant price, but the expected profit would reduce to \$107 if selling for 50% after the croissants become 5 days old. Also, to achieve that profit of \$107, the cafe would have to run out of stock approximately 98% of the time. This could eventually lead to more lost profits if customers stop coming because so often the cafe is out of the croissants. For this reason, the cafe may want to reconsider the policy to reduce prices at the croissants become more stale and force customers to still pay the same price as this would lead to higher profits.
+
+
+## 4 CONCLUSIONS
+Completing this project demonstrated how invaluable of a tool Monte Carlo simulation can be to provide useful insight to decision makers. In performing this simulation, I realized how powerful it is to be able to help more deeply understand decision risks and optimality. This project was also a lesson in the importance of random variables and distributions. In class lectures and home-works, we have discussed pseudo-random numbers, inverse transform theorem, law of large numbers, central limit theorm, and distributions in depth, but working on an actual project like this is is clear how critical knowledge of all those things are for doing real-world simulations.
+
+If given more time to work on this project, I would like to do a little more analysis of comparing to other distributions types and also using empirical demand data to fit distributions to looking at goodness-of-fit. Using historic data for the cafe would provide a more realistic and accurate simulation model. I would also like to possible expand more on the cafe-croissant problem by looking more into daily demand distributions as certain days (e.g. if the cafe was located near an office where workers had certain days they had to go into the office to work instead of working remotely. Moreover, I think it would be interesting to model how changes in selling prices could change demand (e.g. increasing the price a substantial amount would likely reduce the demand distribution so a new random demand distribution would have to be generated).
+
+The Streamlit interactive dashboard is provided in a separate zip file and includes a README.md file with instruction of how to run.
+
+## REFERENCES
+
+::: {#refs}
+:::
